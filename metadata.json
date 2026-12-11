@@ -1,0 +1,8 @@
+{
+  "name": "Remix MT5 AI Trading Bot",
+  "description": "Python-based Telegram AI Trading Bot integrated with MetaTrader 5 (MT5)",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

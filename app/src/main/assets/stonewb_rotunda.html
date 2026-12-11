@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>STONEWEBINFOMIX // Kernel Boot Rotunda</title>
+  <style>
+    :root {
+      --bg-obsidian: #07090e;
+      --warm-stone: #e6cfa8;
+      --glass-fill: rgba(18, 24, 38, 0.52);
+      --glass-border: rgba(255, 255, 255, 0.18);
+      --neu-light: rgba(255, 255, 255, 0.12);
+      --neu-dark: rgba(0, 0, 0, 0.65);
+      --cyan: #22d3ee;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --violet: #a855f7;
+      --text-primary: #f4f7fb;
+      --text-muted: #a5b4cb;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-obsidian);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text-primary);
+    }
+
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* Glassmorphism + Neumorphism surface primitives */
+    .glass-neu {
+      background: linear-gradient(145deg, rgba(28, 36, 54, 0.62), rgba(11, 15, 24, 0.72));
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--glass-border);
+      box-shadow:
+        8px 10px 26px var(--neu-dark),
+        -4px -4px 14px var(--neu-light),
+        inset 1px 1px 1px rgba(255, 255, 255, 0.14),
+        inset -2px -2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .neu-pill {
+      background: linear-gradient(145deg, rgba(245, 247, 252, 0.92), rgba(214, 222, 235, 0.86));
+      color: #0b1018;
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow:
+        6px 8px 18px rgba(0, 0, 0, 0.55),
+        -3px -3px 10px rgba(255, 255, 255, 0.2),
+        inset 1px 1px 2px rgba(255, 255, 255, 0.9);
+      border-radius: 999px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    }
+
+    .neu-pill:active {
+      transform: scale(0.95);
+    }
+
+    .neu-pill-dark {
+      background: linear-gradient(145deg, rgba(25, 33, 49, 0.85), rgba(10, 14, 22, 0.9));
+      color: var(--text-primary);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        6px 8px 18px rgba(0, 0, 0, 0.65),
+        -3px -3px 10px rgba(255, 255, 255, 0.08),
+        inset 1px 1px 1px rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s ease;
+    }
+
+    .neu-pill-dark:active {
+      transform: scale(0.95);
+    }
+
+    /* Top HUD Strip */
+    #top-hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .brand-chip {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 14px;
+      border-radius: 999px;
+    }
+
+    .brand-orb {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #ffffff, var(--cyan));
+      box-shadow: 0 0 12px var(--cyan);
+    }
+
+    .brand-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .hud-actions {
+      pointer-events: auto;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .hud-btn {
+      padding: 8px 13px;
+      font-size: 11px;
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Kernel Boot Overlay (Phase 1: Descent) */
+    #kernel-boot-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 24px 18px 42px;
+      pointer-events: none;
+      z-index: 30;
+      transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #kernel-boot-overlay.boot-hidden {
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
+      pointer-events: none;
+    }
+
+    .boot-card {
+      pointer-events: auto;
+      width: min(460px, 100%);
+      border-radius: 22px;
+      padding: 18px 20px;
+    }
+
+    .boot-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .boot-kicker {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+
+    .boot-pct {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--warm-stone);
+    }
+
+    .boot-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-bottom: 10px;
+    }
+
+    .boot-log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      line-height: 1.55;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      min-height: 68px;
+    }
+
+    .boot-log .ok {
+      color: var(--emerald);
+      font-weight: 700;
+    }
+
+    .neu-progress-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(6, 9, 15, 0.85);
+      box-shadow:
+        inset 3px 3px 7px rgba(0, 0, 0, 0.85),
+        inset -2px -2px 5px rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      padding: 2px;
+    }
+
+    .neu-progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald), var(--warm-stone));
+      box-shadow: 0 0 14px rgba(34, 211, 238, 0.7);
+      transition: width 0.2s ease-out;
+    }
+
+    /* Floating Inspection Controls when a screen is lifted */
+    #screen-controls {
+      position: fixed;
+      left: 50%;
+      bottom: 108px;
+      transform: translateX(-50%) translateY(14px);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+      transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #screen-controls.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    .action-btn {
+      padding: 12px 20px;
+      font-size: 13px;
+      min-height: 46px;
+    }
+
+    /* Editorial Caption Bottom Card */
+    #editorial-caption {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      pointer-events: none;
+      z-index: 20;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #editorial-caption.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .caption-glass {
+      pointer-events: auto;
+      flex: 1;
+      border-radius: 18px;
+      padding: 12px 16px;
+    }
+
+    .caption-index {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: var(--warm-stone);
+      margin-bottom: 3px;
+    }
+
+    .caption-name {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      line-height: 1.15;
+    }
+
+    .caption-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .cycle-pill {
+      pointer-events: auto;
+      padding: 12px 16px;
+      font-size: 12px;
+      min-height: 46px;
+      white-space: nowrap;
+    }
+
+    .cycle-pill.active {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+
+  <div id="top-hud">
+    <div class="brand-chip glass-neu">
+      <span class="brand-orb"></span>
+      <span class="brand-title">STONEWEBINFOMIX</span>
+    </div>
+    <div class="hud-actions">
+      <button id="btn-replay-boot" class="neu-pill-dark hud-btn" type="button">BOOT</button>
+      <button id="btn-enter-desk" class="neu-pill hud-btn" type="button">DESK</button>
+    </div>
+  </div>
+
+  <div id="kernel-boot-overlay">
+    <div class="boot-card glass-neu">
+      <div class="boot-header">
+        <span class="boot-kicker">STONEWEBINFOMIX // KERNEL BOOT</span>
+        <span id="boot-pct" class="boot-pct">0%</span>
+      </div>
+      <div class="boot-title">Initializing Spatial Rotunda</div>
+      <div id="boot-log" class="boot-log"></div>
+      <div class="neu-progress-track">
+        <div id="boot-fill" class="neu-progress-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="screen-controls">
+    <button id="btn-hang-back" class="neu-pill-dark action-btn" type="button">Hang it back</button>
+    <button id="btn-step-inside" class="neu-pill action-btn" type="button">Step Inside</button>
+  </div>
+
+  <div id="editorial-caption">
+    <div class="caption-glass glass-neu">
+      <div id="cap-index" class="caption-index">01 / 24 · NOW SHOWING</div>
+      <div id="cap-title" class="caption-name">STONEWEBINFOMIX</div>
+      <div id="cap-sub" class="caption-sub">Tap any curved panel to lift it off the rotunda wall.</div>
+    </div>
+    <button id="btn-soft-cycle" class="neu-pill-dark cycle-pill active" type="button">Soft Cycle</button>
+  </div>
+
+  <script src="three.min.js"></script>
+  <script>
+    (function () {
+      const BOOT_STEPS = [
+        "[OK] STONEWEBINFOMIX · WebGL2 Rotunda Ring mounted",
+        "[OK] GROK_TRADING_DESK · 7 append-only vaults online",
+        "[OK] AGNOSTIC LLM · Groq GPT-OSS-20B + Local Scanner",
+        "[OK] HERETIC SKEPTIC · 9-point contrarian guard armed",
+        "[OK] 6-AGENT BUS · SCOUT → ANALYST → SKEPTIC → RISK → EXC → LOG",
+        "[OK] KERNEL LUCID TRANSITION · Eye-level orbit ready"
+      ];
+
+      // 24 curated spatial screens (8 columns x 3 tiers)
+      const SCREEN_SPECS = [
+        { id: "SCOUT", tab: "DESK", title: "01 · SCOUT", sub: "Volume spikes & price dislocations", accent: "#22d3ee", bg: "#081826", tag: "STATION 01" },
+        { id: "ANALYST", tab: "DESK", title: "02 · ANALYST", sub: "GPT-OSS-20B multi-timeframe thesis", accent: "#818cf8", bg: "#10142c", tag: "STATION 02" },
+        { id: "SKEPTIC", tab: "DESK", title: "03 · SKEPTIC", sub: "Heretic LLM 9-point adversarial audit", accent: "#f59e0b", bg: "#1e160a", tag: "HERETIC AUDIT" },
+        { id: "RISK", tab: "AGENTS", title: "04 · RISK GATE", sub: "Exposure caps & daily loss desk lock", accent: "#10b981", bg: "#081f18", tag: "STATION 04" },
+        { id: "EXECUTOR", tab: "DESK", title: "05 · EXECUTOR", sub: "8-field verified MT5 order dispatch", accent: "#38bdf8", bg: "#091b2b", tag: "OPERATOR GATE" },
+        { id: "LOGGER", tab: "WORKSPACE", title: "06 · LOGGER", sub: "Append-only immutable AUDIT_LOG", accent: "#a855f7", bg: "#170e26", tag: "STATION 06" },
+        { id: "STONEWEBINFOMIX", tab: "DESK", title: "STONEWEBINFOMIX", sub: "Lucid glass-neumorphic kernel core", accent: "#e6cfa8", bg: "#161310", tag: "KERNEL CORE" },
+        { id: "LOCAL_LLM", tab: "AGENTS", title: "Local LLM Scan", sub: "Ollama, LM Studio, llama.cpp & vLLM", accent: "#c084fc", bg: "#170d26", tag: "AGNOSTIC BUS" },
+        { id: "QUANT_METRICS", tab: "PIPELINE", title: "Quant Metrics", sub: "XAUUSD 15m/1H candles & EMA ribbon", accent: "#2dd4bf", bg: "#071c1b", tag: "TELEMETRY" },
+        { id: "DECISION_TRACE", tab: "PIPELINE", title: "Decision Trace", sub: "Sub-step flame graph & pipeline latency", accent: "#22d3ee", bg: "#091726", tag: "FLAME GRAPH" },
+        { id: "SCORE_LADDER", tab: "PIPELINE", title: "Score Ladder", sub: "Cleared vs challenged setup density", accent: "#f43f5e", bg: "#220c14", tag: "DENSITY" },
+        { id: "WORKSPACE_INBOX", tab: "WORKSPACE", title: "Vault · INBOX", sub: "Fresh candidate signals surfaced by Scout", accent: "#38bdf8", bg: "#0b1a2a", tag: "GROK_DESK" },
+        { id: "WORKSPACE_RESEARCH", tab: "WORKSPACE", title: "Vault · RESEARCH", sub: "Supporting & conflicting evidence files", accent: "#818cf8", bg: "#12152b", tag: "GROK_DESK" },
+        { id: "WORKSPACE_TICKETS", tab: "WORKSPACE", title: "Vault · TICKETS", sub: "Completed trade tickets awaiting YES/NO", accent: "#10b981", bg: "#09211a", tag: "GROK_DESK" },
+        { id: "WORKSPACE_REJECTED", tab: "WORKSPACE", title: "Vault · REJECTED", sub: "Declined, challenged & expired setups", accent: "#f43f5e", bg: "#210c14", tag: "GROK_DESK" },
+        { id: "WORKSPACE_POSITIONS", tab: "WORKSPACE", title: "Vault · POSITIONS", sub: "Operator-approved live MT5 positions", accent: "#34d399", bg: "#092118", tag: "GROK_DESK" },
+        { id: "WORKSPACE_AUDIT", tab: "WORKSPACE", title: "Vault · AUDIT_LOG", sub: "Zero-deletion JSONL decision history", accent: "#a855f7", bg: "#180f28", tag: "APPEND-ONLY" },
+        { id: "WORKSPACE_REPORTS", tab: "WORKSPACE", title: "Vault · REPORTS", sub: "Daily Chief-of-Staff desk summaries", accent: "#e6cfa8", bg: "#1b1710", tag: "EOD SUMMARY" },
+        { id: "HERETIC_PROFILE", tab: "AGENTS", title: "Heretic Profile", sub: "Uncensored contrarian liquidity-trap hunter", accent: "#f59e0b", bg: "#1f1509", tag: "CONTRARIAN" },
+        { id: "ECONOMIC_XML", tab: "DESK", title: "Macro XML Feed", sub: "Live high-impact economic calendar", accent: "#fb7185", bg: "#220e17", tag: "LIVE NEWS" },
+        { id: "TELEGRAM_SYNC", tab: "DESK", title: "Telegram Bridge", sub: "MarkdownV2 alerts & YES/NO confirmation", accent: "#38bdf8", bg: "#081b2c", tag: "BOT POLLING" },
+        { id: "STATE_CIRCUIT", tab: "PIPELINE", title: "State Circuit", sub: "Multi-agent state tomography & routing", accent: "#22d3ee", bg: "#091826", tag: "TOMOGRAPHY" },
+        { id: "ENTANGLEMENT", tab: "DESK", title: "Agent Ring Bus", sub: "Six agents, one Chief-of-Staff core", accent: "#c084fc", bg: "#160e26", tag: "CHORD RING" },
+        { id: "BRIDGE_HEALTH", tab: "AGENTS", title: "MT5 Terminal", sub: "Lot normalization & retcode verification", accent: "#10b981", bg: "#081d17", tag: "EXECUTION" }
+      ];
+
+      const canvas = document.getElementById("gl-canvas");
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color("#06080d");
+      scene.fog = new THREE.FogExp2("#06080d", 0.022);
+
+      const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 120);
+
+      // Ambient + luminous warm floor light matching the video rotunda
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.85));
+      const floorGlowLight = new THREE.PointLight(0xf3d7a6, 2.2, 34);
+      floorGlowLight.position.set(0, 1.5, 0);
+      scene.add(floorGlowLight);
+
+      // Warm stone luminous disc floor
+      const floorCanvas = document.createElement("canvas");
+      floorCanvas.width = 512;
+      floorCanvas.height = 512;
+      const fctx = floorCanvas.getContext("2d");
+      const grad = fctx.createRadialGradient(256, 256, 8, 256, 256, 256);
+      grad.addColorStop(0, "rgba(246, 224, 180, 0.98)");
+      grad.addColorStop(0.35, "rgba(218, 187, 134, 0.72)");
+      grad.addColorStop(0.75, "rgba(92, 74, 52, 0.25)");
+      grad.addColorStop(1, "rgba(6, 8, 13, 0.0)");
+      fctx.fillStyle = grad;
+      fctx.fillRect(0, 0, 512, 512);
+      const floorTex = new THREE.CanvasTexture(floorCanvas);
+      const floorMesh = new THREE.Mesh(
+        new THREE.CircleGeometry(14, 64),
+        new THREE.MeshBasicMaterial({ map: floorTex, transparent: true })
+      );
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.position.y = -3.4;
+      scene.add(floorMesh);
+
+      // Center obsidian monolith silhouette (nod to the central figure in the rotunda)
+      const monolithGroup = new THREE.Group();
+      const bodyGeo = new THREE.CylinderGeometry(0.24, 0.36, 1.9, 24);
+      const headGeo = new THREE.SphereGeometry(0.18, 24, 24);
+      const silhouetteMat = new THREE.MeshStandardMaterial({ color: 0x090b10, roughness: 0.7, metalness: 0.2 });
+      const bodyMesh = new THREE.Mesh(bodyGeo, silhouetteMat);
+      bodyMesh.position.y = -2.4;
+      const headMesh = new THREE.Mesh(headGeo, silhouetteMat);
+      headMesh.position.y = -1.28;
+      monolithGroup.add(bodyMesh, headMesh);
+      scene.add(monolithGroup);
+
+      // Helper to render crisp glassmorphic artwork onto each curved panel's CanvasTexture
+      function buildScreenTexture(spec, index) {
+        const c = document.createElement("canvas");
+        c.width = 512;
+        c.height = 320;
+        const ctx = c.getContext("2d");
+
+        // Deep base + subtle gradient
+        const bgGrad = ctx.createLinearGradient(0, 0, 512, 320);
+        bgGrad.addColorStop(0, spec.bg);
+        bgGrad.addColorStop(1, "#05070c");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, 512, 320);
+
+        // Ambient glow orb inside screen
+        const orb = ctx.createRadialGradient(380, 90, 12, 380, 90, 210);
+        orb.addColorStop(0, spec.accent + "55");
+        orb.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = orb;
+        ctx.fillRect(0, 0, 512, 320);
+
+        // Minimal waveform / architectural rings
+        ctx.strokeStyle = spec.accent + "66";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let x = 28; x <= 484; x += 14) {
+          const y = 212 + Math.sin(x * 0.03 + index) * 24 + Math.cos(x * 0.015 - index) * 14;
+          if (x === 28) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Frosted inner frame
+        ctx.strokeStyle = "rgba(255,255,255,0.22)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(10, 10, 492, 300);
+
+        // Top pill tag
+        ctx.fillStyle = spec.accent + "33";
+        ctx.fillRect(28, 28, 150, 28);
+        ctx.fillStyle = spec.accent;
+        ctx.font = "bold 13px monospace";
+        ctx.fillText(spec.tag, 40, 47);
+
+        // Index
+        ctx.fillStyle = "rgba(255,255,255,0.55)";
+        ctx.font = "bold 13px monospace";
+        ctx.fillText(String(index + 1).padStart(2, "0") + " / 24", 420, 47);
+
+        // Title & subtitle
+        ctx.fillStyle = "#f5f8fc";
+        ctx.font = "bold 34px sans-serif";
+        ctx.fillText(spec.title, 28, 122);
+
+        ctx.fillStyle = "#a9b7cc";
+        ctx.font = "18px sans-serif";
+        ctx.fillText(spec.sub.slice(0, 44), 28, 158);
+
+        // Bottom neumorphic pill bar hint
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillRect(28, 258, 128, 30);
+        ctx.fillStyle = "#f5f8fc";
+        ctx.font = "bold 13px sans-serif";
+        ctx.fillText("Step Inside →", 44, 278);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.anisotropy = 4;
+        return tex;
+      }
+
+      // Build 3-tier cylindrical rotunda wall
+      const RADIUS = 10.6;
+      const COLS = 8;
+      const TIERS = 3;
+      const arcSpan = (Math.PI * 2) / COLS;
+      const panelArc = arcSpan * 0.86;
+      const panelHeight = 2.25;
+      const tierY = [2.4, 0.0, -2.4];
+
+      const panels = [];
+      const rotundaGroup = new THREE.Group();
+      scene.add(rotundaGroup);
+
+      SCREEN_SPECS.forEach((spec, idx) => {
+        const col = idx % COLS;
+        const tier = Math.floor(idx / COLS) % TIERS;
+        const angle = col * arcSpan + tier * 0.12;
+
+        // Curved inward-facing arc geometry
+        const geo = new THREE.CylinderGeometry(
+          RADIUS,
+          RADIUS,
+          panelHeight,
+          18,
+          1,
+          true,
+          -panelArc / 2,
+          panelArc
+        );
+        // Flip normals inward toward viewer
+        geo.scale(-1, 1, 1);
+
+        const tex = buildScreenTexture(spec, idx);
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.96
+        });
+
+        const mesh = new THREE.Mesh(geo, mat);
+        // Position mesh at origin and rotate around Y so its curved wall sits at RADIUS
+        const holder = new THREE.Group();
+        const yPos = tierY[tier];
+        holder.position.set(0, yPos, 0);
+        holder.rotation.y = angle;
+        holder.add(mesh);
+
+        // Backlight halo plane for lifted state
+        const glowGeo = new THREE.PlaneGeometry(4.2, 2.7);
+        const glowMat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(spec.accent),
+          transparent: true,
+          opacity: 0.0,
+          side: THREE.DoubleSide
+        });
+        const glowMesh = new THREE.Mesh(glowGeo, glowMat);
+        glowMesh.position.set(0, 0, RADIUS + 0.25);
+        holder.add(glowMesh);
+
+        rotundaGroup.add(holder);
+
+        panels.push({
+          idx,
+          spec,
+          holder,
+          mesh,
+          glowMesh,
+          baseAngle: angle,
+          baseY: yPos,
+          liftProgress: 0
+        });
+      });
+
+      // State Machine: BOOT_DESCENT -> ROTUNDA_INTERACTIVE
+      let bootStartTime = performance.now();
+      const BOOT_DURATION_MS = 3400;
+      let bootActive = true;
+      let softCycle = true;
+      let activePanelIdx = 0;
+      let liftedPanel = null;
+
+      // Orbit yaw & pitch
+      let targetYaw = 0;
+      let currentYaw = 0;
+      let targetPitch = 0;
+      let currentPitch = 0;
+      let isDragging = false;
+      let dragMoved = false;
+      let lastX = 0;
+      let lastY = 0;
+      let lastInteractionTime = performance.now();
+
+      const bootOverlay = document.getElementById("kernel-boot-overlay");
+      const bootLogEl = document.getElementById("boot-log");
+      const bootFillEl = document.getElementById("boot-fill");
+      const bootPctEl = document.getElementById("boot-pct");
+      const screenControls = document.getElementById("screen-controls");
+      const editorialCaption = document.getElementById("editorial-caption");
+      const capIndex = document.getElementById("cap-index");
+      const capTitle = document.getElementById("cap-title");
+      const capSub = document.getElementById("cap-sub");
+      const btnSoftCycle = document.getElementById("btn-soft-cycle");
+
+      function updateCaption(panel) {
+        if (!panel) return;
+        capIndex.textContent = String(panel.idx + 1).padStart(2, "0") + " / 24 · " + panel.spec.tag;
+        capTitle.textContent = panel.spec.title;
+        capSub.textContent = panel.spec.sub;
+      }
+
+      function liftPanel(panel) {
+        liftedPanel = panel;
+        activePanelIdx = panel.idx;
+        updateCaption(panel);
+        screenControls.classList.add("visible");
+        // Smoothly rotate camera yaw toward the tapped column
+        targetYaw = -panel.baseAngle;
+      }
+
+      function hangPanelBack() {
+        liftedPanel = null;
+        screenControls.classList.remove("visible");
+      }
+
+      function replayBoot() {
+        hangPanelBack();
+        bootActive = true;
+        bootStartTime = performance.now();
+        bootOverlay.classList.remove("boot-hidden");
+        editorialCaption.classList.remove("visible");
+      }
+
+      document.getElementById("btn-replay-boot").addEventListener("click", replayBoot);
+      document.getElementById("btn-hang-back").addEventListener("click", hangPanelBack);
+      document.getElementById("btn-step-inside").addEventListener("click", () => {
+        const spec = liftedPanel ? liftedPanel.spec : panels[activePanelIdx].spec;
+        if (window.AndroidBridge && window.AndroidBridge.stepInside) {
+          window.AndroidBridge.stepInside(spec.id, spec.tab);
+        }
+      });
+      document.getElementById("btn-enter-desk").addEventListener("click", () => {
+        if (window.AndroidBridge && window.AndroidBridge.stepInside) {
+          window.AndroidBridge.stepInside("STONEWEBINFOMIX", "DESK");
+        }
+      });
+      btnSoftCycle.addEventListener("click", () => {
+        softCycle = !softCycle;
+        btnSoftCycle.classList.toggle("active", softCycle);
+      });
+
+      // Pointer & Raycaster interaction
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+
+      canvas.addEventListener("pointerdown", (e) => {
+        isDragging = true;
+        dragMoved = false;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        lastInteractionTime = performance.now();
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (!isDragging || bootActive) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMoved = true;
+        targetYaw += dx * 0.0045;
+        targetPitch = THREE.MathUtils.clamp(targetPitch + dy * 0.0025, -0.35, 0.35);
+        lastX = e.clientX;
+        lastY = e.clientY;
+        lastInteractionTime = performance.now();
+      });
+
+      canvas.addEventListener("pointerup", (e) => {
+        if (!isDragging) return;
+        isDragging = false;
+        if (!dragMoved && !bootActive) {
+          pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+          pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+          raycaster.setFromCamera(pointer, camera);
+          const meshes = panels.map((p) => p.mesh);
+          const hits = raycaster.intersectObjects(meshes, false);
+          if (hits.length > 0) {
+            const hitPanel = panels.find((p) => p.mesh === hits[0].object);
+            if (hitPanel) {
+              if (liftedPanel === hitPanel) {
+                hangPanelBack();
+              } else {
+                liftPanel(hitPanel);
+              }
+            }
+          } else if (liftedPanel) {
+            hangPanelBack();
+          }
+        }
+      });
+
+      function easeOutCubic(t) {
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        if (bootActive) {
+          const elapsed = now - bootStartTime;
+          const rawT = Math.min(1, elapsed / BOOT_DURATION_MS);
+          const eased = easeOutCubic(rawT);
+
+          // Update boot UI
+          const pct = Math.round(rawT * 100);
+          bootPctEl.textContent = pct + "%";
+          bootFillEl.style.width = pct + "%";
+
+          const visibleSteps = Math.max(1, Math.ceil(rawT * BOOT_STEPS.length));
+          bootLogEl.innerHTML = BOOT_STEPS.slice(0, visibleSteps)
+            .map((line) => line.replace("[OK]", '<span class="ok">[OK]</span>'))
+            .join("<br/>");
+
+          // Camera swoops from top-down wormhole (00:00) into center eye-level (00:03)
+          camera.position.set(0, THREE.MathUtils.lerp(24.0, 0.15, eased), THREE.MathUtils.lerp(0.01, 2.2, eased));
+          camera.lookAt(0, THREE.MathUtils.lerp(-3.4, 0.0, eased), THREE.MathUtils.lerp(0, -RADIUS, eased));
+          rotundaGroup.rotation.y = (1 - eased) * 1.4;
+
+          if (rawT >= 1) {
+            bootActive = false;
+            bootOverlay.classList.add("boot-hidden");
+            editorialCaption.classList.add("visible");
+            updateCaption(panels[0]);
+          }
+        } else {
+          // Gentle soft cycle rotation when idle and not inspecting
+          if (softCycle && !isDragging && !liftedPanel && now - lastInteractionTime > 1200) {
+            targetYaw -= 0.0022;
+          }
+
+          currentYaw += (targetYaw - currentYaw) * 0.08;
+          currentPitch += (targetPitch - currentPitch) * 0.08;
+
+          rotundaGroup.rotation.y = currentYaw;
+          camera.position.set(0, 0.15, 2.2);
+          camera.lookAt(0, currentPitch * 4.5, -RADIUS);
+        }
+
+        // Smooth lift & glow transition for every curved screen
+        panels.forEach((p) => {
+          const targetLift = p === liftedPanel ? 1 : 0;
+          p.liftProgress += (targetLift - p.liftProgress) * 0.1;
+
+          // Pull screen closer along Z and scale slightly like 00:05 in the video
+          p.mesh.position.z = THREE.MathUtils.lerp(0, -4.6, p.liftProgress);
+          p.holder.position.y = THREE.MathUtils.lerp(p.baseY, 0.25, p.liftProgress);
+          const s = THREE.MathUtils.lerp(1.0, 1.18, p.liftProgress);
+          p.mesh.scale.set(s, s, s);
+
+          p.glowMesh.material.opacity = p.liftProgress * 0.28;
+          p.glowMesh.position.z = p.mesh.position.z + RADIUS + 0.15;
+          p.mesh.material.opacity = liftedPanel && p !== liftedPanel ? 0.52 : 0.97;
+        });
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Expose helper for Android Compose to replay boot cleanly
+      window.StonewebKernel = { replayBoot, hangPanelBack };
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
